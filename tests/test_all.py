@@ -9,7 +9,8 @@ ROOT = Path(__file__).parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "client")]
 import private  # noqa: E402
 import pull  # noqa: E402
-from collector import main, net, score, stories, streams, text  # noqa: E402
+import views  # noqa: E402
+from collector import enrich, main, net, score, stories, streams, text  # noqa: E402
 
 NOW = 1_800_000_000
 DAY = 86400
@@ -41,6 +42,70 @@ class Text(unittest.TestCase):
             text.parse_feed(b'<!DOCTYPE r [<!ENTITY a "b">]><rss><channel><item><title>&a;</title></item></channel></rss>')
         with self.assertRaises(ValueError):
             text.parse_feed(b"<html><body/></html>")
+
+
+class JsonSources(unittest.TestCase):
+    def test_fields_templates_and_fallbacks(self):
+        body = json.dumps({"data": {"rows": [{"id": 7, "t": "<b>CVE-2026-1234</b> bug", "when": 1_800_000_000_000, "tags": ["Cloud", "News"], "ok": True},
+                                             {"id": 8, "t": "x", "u": "https://h.test/own", "when": "2027-01-14", "ok": True}, {"id": 9, "t": "skipped", "ok": False}, "junk"]}}).encode()
+        got = text.parse(body, {"type": "json", "items": "data.rows", "title": "#{id}: {t}", "link": ["u", "https://h.test/{id}"], "date": "when", "body": [], "labels": "tags", "where": {"ok": True}})
+        self.assertEqual([(i["title"], i["url"]) for i in got], [("#7: CVE-2026-1234 bug", "https://h.test/7"), ("#8: x", "https://h.test/own")])
+        self.assertEqual((got[0]["ts"], got[0]["cves"], got[0]["labels"]), (NOW, ["CVE-2026-1234"], ["cloud"]))
+
+    def test_json_feed_needs_no_settings(self):
+        body = json.dumps({"items": [{"title": "t", "url": "https://h.test/1", "date_published": "2027-01-14T00:00:00Z", "summary": "s"}]}).encode()
+        self.assertEqual(text.parse(body, {"type": "json"})[0]["url"], "https://h.test/1")
+
+    def test_hostile_or_changed_answers_are_refused(self):
+        x = {"type": "json", "items": "", "title": "t", "link": "u", "body": []}
+        for bad in (b"<html>", b'{"error": "x"}', b'[{"other": 1}]', b'[{"t": "x", "u": "javascript:alert(1)"}]'):
+            with self.assertRaises(ValueError):
+                text.parse(bad, x)
+
+
+class Enrich(unittest.TestCase):
+    names = {"play": ("malware", "Play"), "qilin": ("malware", "Qilin"), "blacklock": ("actors", "BlackLock"), "august": ("malware", "August")}
+
+    def named(self, title):
+        a = enrich.tag_names([art(title)], self.names)[0]
+        return a["actors"] + a["malware"]
+
+    def test_ordinary_words_are_not_malware(self):
+        self.assertEqual(self.named("Play it safe this August, vendors say"), [])
+        self.assertEqual(self.named("Play ransomware hits a port"), ["Play"])
+        self.assertEqual(self.named("Qilin claims attack; BlackLock denies"), ["BlackLock", "Qilin"])
+
+    def test_kinds_and_tags(self):
+        a = art("Law firm hit by ransomware through Cisco VPN flaw")
+        self.assertEqual((a["kind"], a["sectors"], a["tech"], a["tech_class"]), ("ransomware", ["legal"], ["Cisco"], ["network edge"]))
+        self.assertEqual(art("Tell us what you think")["regions"], [])  # "us" is not the US
+        self.assertEqual(art("A pizza recipe")["kind"], "other")
+
+    def test_facts_from_a_cve_record(self):
+        rec = {"cna": {"problemTypes": [{"descriptions": [{"cweId": "CWE-78"}]}], "metrics": [{"cvssV3_1": {"vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H"}}]}}
+        got = enrich.cve(rec, {"Automatable": "yes", "Technical Impact": "total"}, "Ivanti Connect Secure")
+        self.assertEqual((got["weakness"], got["attack"], got["tech"]), (["command injection"], ["remote", "no login", "automatable", "full control"], ["Ivanti"]))
+
+
+class Views(unittest.TestCase):
+    rows = {"stories": [], "cves": [{"id": "A", "title": "Gate flaw", "threat": 80, "priority": 1, "stage": "exploited", "attack": ["remote", "no login"], "mine": [], "last_evidence": NOW - DAY},
+                                    {"id": "B", "title": "Investigate", "threat": 50, "priority": 9, "stage": "watch", "attack": ["remote"], "mine": ["Gate"], "last_evidence": NOW - 9 * DAY}]}
+
+    def ids(self, **v):
+        return [r["id"] for r in views.run([{"name": "v", "from": "cves", **v}], self.rows, NOW)["v"]["items"]]
+
+    def test_conditions(self):
+        self.assertEqual(self.ids(), ["B", "A"])
+        self.assertEqual(self.ids(sort="threat", limit=1), ["A"])
+        for where, want in (({"stage": ["exploited", "heating"]}, ["A"]), ({"mine": True}, ["B"]), ({"mine": False}, ["A"]), ({"threat": {"min": 60}}, ["A"]), ({"last_evidence": {"days": 7}}, ["A"]),
+                            ({"attack": {"all": ["remote", "no login"]}}, ["A"]), ({"attack": {"none": ["no login"]}}, ["B"]), ({"text": "gate"}, ["A"]), ({"threat": {"min": 40, "max": 60}}, ["B"])):
+            self.assertEqual(self.ids(where=where), want, where)
+        self.assertEqual(self.ids(any=[{"stage": "exploited"}, {"mine": True}], where={"threat": {"max": 60}}), ["B"])
+
+    def test_mistakes_are_errors_not_empty_lists(self):
+        for bad in ({"where": {"stge": "x"}}, {"where": {"threat": {"over": 5}}}, {"sort": "nope"}, {"were": {}}, {"from": "cve"}):
+            with self.assertRaises(SystemExit):
+                self.ids(**bad)
 
 
 class Net(unittest.TestCase):
@@ -279,6 +344,8 @@ class Config(unittest.TestCase):
         s = json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
         self.assertEqual(len({x["name"] for x in s}), len(s))
         self.assertTrue(all(x["url"].startswith("https://") for x in s))
+        for x in s:
+            self.assertIn(x.get("type", "feed"), ("feed", "json"))
         self.assertTrue({x["group"] for x in s} <= set(stories.LEAD) | {"advisory", "upcoming"})
 
 

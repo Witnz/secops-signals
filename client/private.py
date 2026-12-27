@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from collector import main as collector, score, stories, streams  # noqa: E402
+from collector import enrich, main as collector, score, stories, streams  # noqa: E402
 from collector.net import Fetcher  # noqa: E402
 
 
@@ -18,7 +18,7 @@ def merge(data, feeds, cache, now):
     if bad := [x["name"] for x in feeds if x["group"] not in stories.LEAD]:
         raise SystemExit(f"unknown group for: {', '.join(bad)}")
     f = Fetcher(cache, now, tries=2)
-    jobs = [("feed:" + x["name"], x["url"], 0, collector.feed_ok) for x in feeds]
+    jobs = [("feed:" + x["name"], collector.source_url(x, now), x.get("every", 0), collector.source_ok(x), x["name"] + x["url"] if "{" in x["url"] else None) for x in feeds]
     jobs += [("status:" + n, u + "/api/v2/summary.json", 0, collector.need(dict)) for n, u in pages.items()]
     with ThreadPoolExecutor(8) as ex:
         raw = dict(zip([j[0] for j in jobs], ex.map(lambda j: f.get(*j), jobs)))
@@ -50,6 +50,7 @@ def merge(data, feeds, cache, now):
     threat = {r["id"]: r["threat"] for r in data["signals"]}
     for s in stories.cluster(articles) + stories.digests(articles):
         new = stories.publishable(s, now, threat)
+        new["weakness"], new["threat"] = [], max((threat.get(c, 0) for c in new["cves"]), default=0)
         new["mine"] = sorted({product[o] for o in new["outlets"] if product[o]})
         old = next((o for o in data["stories"] if len(o["cves"]) <= 3 and set(o["cves"]) & set(new["cves"])), None)
         if old is None:
@@ -57,7 +58,7 @@ def merge(data, feeds, cache, now):
                 data["stories"].append(new)
             continue
         old.update(outlets=sorted({*old["outlets"], *new["outlets"]}), count=old["count"] + new["count"], last=max(old["last"], new["last"]), heat=max(old["heat"], new["heat"]),
-                   early=False, mine=sorted({*old.get("mine", []), *new["mine"]}), articles=sorted(old["articles"] + new["articles"], key=lambda a: -a["ts"])[:15])
+                   early=False, **{q: list(dict.fromkeys(old.get(q, []) + new[q]))[:6] for q in (*enrich.FIELDS, "groups", "labels")}, mine=sorted({*old.get("mine", []), *new["mine"]}), articles=sorted(old["articles"] + new["articles"], key=lambda a: -a["ts"])[:15])
 
     if pages:
         data["providers"] += streams.providers(raw, pages)

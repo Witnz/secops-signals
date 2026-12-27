@@ -36,6 +36,8 @@ def jobs(now, need):
         "Debian tracker": ("https://security-tracker.debian.org/tracker/data/json", 6 * 3600, need(dict, 1000), None),
         "Bluesky": ("https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=CVE&limit=100&sort=latest", 0, need(dict), None),
         "Bluesky this year": (f"https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=CVE-{month(now, 0)[:4]}&limit=100&sort=latest", 0, need(dict), "bsky-year"),
+        "Mastodon #cve": ("https://mastodon.social/api/v1/timelines/tag/cve?limit=40", 0, need(list), None),
+        "Mastodon #vulnerability": ("https://mastodon.social/api/v1/timelines/tag/vulnerability?limit=40", 0, need(list), None),
     }
     for back in (0, 1):
         m = month(now, back)
@@ -90,7 +92,7 @@ def debian(raw, cves) -> dict:
 
 @safely
 def social(raw, cache, now) -> dict:
-    """Distinct Bluesky accounts that named a CVE. Counting accounts, not posts, blunts bots that repeat themselves."""
+    """Distinct Bluesky and Mastodon accounts that named a CVE. Counting accounts, not posts, blunts bots that repeat themselves."""
     store_f = Path(cache) / "social.json"
     store = json.loads(store_f.read_text(encoding="utf-8")) if store_f.exists() else {}
     for name in ("Bluesky", "Bluesky this year"):
@@ -99,6 +101,11 @@ def social(raw, cache, now) -> dict:
             ts = min(text.to_ts(p.get("indexedAt")) or 0, int(now))
             if cves:
                 store[p["uri"]] = [ts, p["author"]["did"], cves]
+    for name in ("Mastodon #cve", "Mastodon #vulnerability"):
+        for p in _j(raw, name) or []:
+            cves = text.cves_in(text.clean(p.get("content"), 6000))
+            if cves:
+                store[p["uri"]] = [min(text.to_ts(p.get("created_at")) or 0, int(now)), p["account"]["url"], cves]
     store = {u: v for u, v in store.items() if now - v[0] < 7 * DAY}
     store_f.write_text(json.dumps(store), encoding="utf-8")
     who = {}

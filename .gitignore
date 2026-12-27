@@ -4,6 +4,8 @@ __pycache__/
 .venv/
 watchlist*.json
 feeds*.json
+views*.json
 .feeds-cache/
 !client/watchlist.example.json
 !client/feeds.example.json
+!client/views.example.json

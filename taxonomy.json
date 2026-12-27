@@ -1,0 +1,114 @@
+{
+  "kinds": {
+    "ransomware": ["ransomware", "ransom", "extortion", "double.extortion", "data.leak site"],
+    "breach": ["data breach", "breach(?:es|ed)?", "stolen data", "data theft", "leaked", "data leak", "exposed (?:data|records|database)", "accounts"],
+    "supply chain": ["supply.chain", "(?:malicious|compromised|trojani[sz]ed|backdoored) (?:\\S+ )?(?:packages?|extensions?|libraries|library|plugins?|npm|actions?|repos\\S*)", "typosquat\\w*", "dependency confusion"],
+    "vulnerability": ["CVE-\\d{4}-\\d+", "vulnerabilit\\w+", "zero.?days?", "0.?days?", "RCE", "privilege escalation", "auth\\w* bypass", "code execution", "injection", "deseriali[sz]ation", "overflow", "use.after.free", "security (?:flaws?|bugs?|updates?|advisor\\w+|bulletins?)", "flaws?", "unpatched", "patch(?:es|ed)?", "exploit(?:s|ed|ation|ing)?"],
+    "phishing": ["(?:spear.?|sm|v|qu)?i?phish\\w*", "smishing", "vishing", "quishing", "business email compromise", "BEC", "ClickFix", "social engineering", "scams?", "device code", "AiTM"],
+    "malware": ["malware", "backdoors?", "RATs?", "trojans?", "botnets?", "(?:info)?.?stealers?", "loaders?", "worms?", "web.?shells?", "rootkits?", "wipers?", "spyware", "cryptominers?", "droppers?", "implants?"],
+    "threat actor": ["APT.?\\d+", "UNC\\d+", "nation.state", "state.(?:sponsored|backed|linked)", "espionage", "hackers", "threat actors?", "threat groups?", "campaigns?", "hacktivists?", "attackers?", "intrusions?", "cyber.?attacks?", "attacks?"],
+    "law and policy": ["arrest(?:s|ed)?", "sentenced", "indict\\w+", "extradit\\w+", "pleads? guilty", "sanction(?:s|ed)?", "seiz(?:e|es|ed|ure)", "takedowns?", "Europol", "Interpol", "FBI", "lawsuits?", "fined", "regulat\\w+", "GDPR", "NIS2", "legislation", "(?:senate|congress|parliament)"],
+    "detection": ["detect(?:ion|ing|ions)?", "sigma", "yara", "hunting", "threat hunt\\w*", "forensic\\w*", "incident response", "indicators of compromise", "IOCs?", "telemetry"],
+    "outage": ["outages?", "offline", "service disruption", "downtime"],
+    "release": ["releases?", "released", "v?\\d+\\.\\d+(?:\\.\\d+)+", "changelog", "new version"],
+    "guidance": ["best practices?", "how to", "guides?", "harden\\w*", "guidance", "recommendations?", "checklist", "explained", "tutorial"]
+  },
+  "topics": {
+    "ransomware": ["ransom\\w*"],
+    "phishing": ["(?:spear.?|qu)?i?phish\\w*", "smishing", "vishing", "ClickFix"],
+    "supply chain": ["supply.chain", "npm packages?", "PyPI", "malicious packages?", "dependency confusion"],
+    "breach": ["data breach", "breach(?:es|ed)?", "data leak", "leaked", "stolen data"],
+    "identity": ["active directory", "entra", "kerberos", "OAuth", "MFA", "SSO", "SAML", "credentials?", "passkeys?", "session tokens?", "identity"],
+    "cloud": ["AWS", "azure", "GCP", "google cloud", "kubernetes", "cloud"],
+    "network edge": ["VPNs?", "firewalls?", "edge devices?", "routers?", "gateways?"],
+    "nation-state": ["APT.?\\d+", "nation.state", "state.(?:sponsored|backed|linked)", "espionage", "lazarus", "DPRK"],
+    "ai": ["AI", "LLMs?", "agentic", "prompt injection", "machine learning", "chatbots?", "MCP"],
+    "malware": ["malware", "backdoors?", "RATs?", "botnets?", "\\w*stealers?", "loaders?", "worms?", "web.?shells?", "rootkits?"],
+    "zero-day": ["zero.?days?", "0.?days?"],
+    "exploited": ["exploited in the wild", "actively exploited", "active(?:ly)? exploit\\w*", "under (?:active )?attack", "in.the.wild", "mass exploitation"],
+    "proof of concept": ["proof.of.concept", "PoCs?", "exploit code"],
+    "patch tuesday": ["patch tuesday"],
+    "email": ["email", "mail servers?", "SMTP", "inbox"],
+    "mobile": ["android", "iOS", "iPhones?", "mobile", "SIM"],
+    "ot / ics": ["ICS", "OT", "SCADA", "PLCs?", "industrial control", "critical infrastructure"],
+    "crypto": ["cryptocurrency", "crypto (?:theft|wallets?|exchange)", "bitcoin", "ethereum", "defi", "wallet drainers?"],
+    "ddos": ["DDoS", "denial.of.service"],
+    "edr evasion": ["EDR", "BYOVD", "defen[cs]e evasion", "AMSI", "vulnerable drivers?"],
+    "remote access tools": ["RMM", "AnyDesk", "ScreenConnect", "TeamViewer", "remote (?:access|management) tools?"],
+    "privacy": ["privacy", "surveillance", "spyware", "tracking", "age verification"],
+    "insider": ["insider threats?", "IT workers?"],
+    "quantum": ["post.quantum", "quantum.(?:safe|resistant|computing)"]
+  },
+  "sectors": {
+    "healthcare": ["healthcare", "hospitals?", "medical", "patients?", "pharma\\w*"],
+    "legal": ["law firms?", "legal sector", "lawyers?", "attorneys?"],
+    "finance": ["banks?", "banking", "financial (?:services|sector|institutions?)", "insur(?:er|ers|ance)", "payment processors?", "fintech"],
+    "government": ["government", "ministr(?:y|ies)", "municipal\\w*", "federal agenc\\w+", "embass\\w+", "city council"],
+    "education": ["universit\\w+", "schools?", "students?", "education"],
+    "energy": ["energy", "power grid", "utilit(?:y|ies)", "oil and gas", "water (?:utilit\\w+|systems?|treatment)"],
+    "manufacturing": ["manufactur\\w+", "automotive", "carmakers?", "factor(?:y|ies)"],
+    "telecoms": ["telecom\\w*", "telcos?", "mobile operators?", "ISPs?"],
+    "retail": ["retail\\w*", "supermarkets?", "e-commerce", "online stores?"],
+    "transport": ["airlines?", "airports?", "aviation", "shipping", "logistics", "railways?", "maritime"],
+    "defence": ["defen[cs]e (?:contractors?|sector|industr\\w+|ministry)", "military", "aerospace"],
+    "technology": ["software (?:vendors?|compan\\w+)", "MSPs?", "managed service providers?", "SaaS", "cloud providers?"]
+  },
+  "regions": {
+    "africa": ["africa\\w*", "nigeria\\w*", "kenya\\w*", "egypt\\w*", "ghana\\w*", "morocc\\w*"],
+    "south africa": ["south afric\\w*", "johannesburg", "cape town"],
+    "united states": ["U\\.S\\.", "US", "United States", "americans?", "CISA", "FBI"],
+    "united kingdom": ["UK", "United Kingdom", "british", "britain", "NCSC"],
+    "europe": ["europe\\w*", "EU", "german\\w*", "france", "french", "ital(?:y|ian)", "spain", "spanish", "dutch", "netherlands", "belgi\\w+", "poland", "polish", "swed\\w+", "ENISA", "Europol"],
+    "ukraine": ["ukrain\\w*", "kyiv"],
+    "russia": ["russia\\w*", "kremlin", "GRU", "FSB"],
+    "china": ["china", "chinese", "beijing", "hong kong"],
+    "north korea": ["north korea\\w*", "DPRK", "lazarus"],
+    "iran": ["iran\\w*", "tehran", "IRGC"],
+    "middle east": ["middle east\\w*", "israel\\w*", "saudi\\w*", "UAE", "qatar\\w*", "lebanon", "gaza"],
+    "asia pacific": ["japan\\w*", "south korea\\w*", "taiwan\\w*", "india", "indian", "singapore", "vietnam\\w*", "indonesia\\w*", "philippine\\w*", "australia\\w*", "new zealand", "pakistan\\w*"],
+    "latin america": ["brazil\\w*", "mexic\\w*", "argentin\\w*", "colombia\\w*", "chile\\w*", "latin america\\w*"]
+  },
+  "tech": {
+    "network edge": {
+      "Fortinet": ["fortinet", "forti(?:gate|os|web|manager|analyzer|client|proxy|mail|sandbox|siem|voice|guard)\\w*"], "Palo Alto": ["palo alto networks", "pan-os", "globalprotect", "cortex xdr"],
+      "Cisco": ["cisco"], "Ivanti": ["ivanti", "pulse secure"], "Citrix": ["citrix", "netscaler"], "SonicWall": ["sonicwall"], "Check Point": ["check point (?:gateways?|security|quantum|vpn|software|mobile)"], "F5": ["F5 (?:big-ip|networks|nginx)", "big-ip"],
+      "Juniper": ["juniper", "junos"], "Sophos": ["sophos (?:firewall|xg|utm)"], "WatchGuard": ["watchguard"], "Zyxel": ["zyxel"], "MikroTik": ["mikrotik", "routeros"], "Ubiquiti": ["ubiquiti", "unifi"], "TP-Link": ["tp-link"], "D-Link": ["d-link"],
+      "Netgear": ["netgear"], "DrayTek": ["draytek"], "Asus routers": ["asus (?:\\w+ )?routers?"], "Tailscale / WireGuard": ["tailscale", "wireguard"], "Arista": ["arista"], "Aruba / HPE": ["aruba", "hewlett packard enterprise", "HPE"]
+    },
+    "operating system": {
+      "Windows": ["windows(?! of)", "win32k?", "NTLM", "hyper-v"], "Linux": ["linux"], "Apple": ["macOS", "iOS", "iPadOS", "apple", "iphone"], "Android": ["android"], "Debian": ["debian"], "Ubuntu": ["ubuntu"], "Red Hat": ["red hat", "RHEL", "fedora", "centos"], "BSD": ["freebsd", "openbsd", "netbsd"]
+    },
+    "identity": { "Active Directory": ["active directory", "domain controllers?", "kerberos", "AD CS", "AD FS"], "Entra ID": ["entra", "azure ad"], "Okta": ["okta"], "Keycloak": ["keycloak"], "Password managers": ["bitwarden", "vaultwarden", "1password", "lastpass", "keepass\\w*", "dashlane"] },
+    "email and collaboration": {
+      "Exchange": ["exchange server", "microsoft exchange", "exchange online", "outlook web access", "OWA"], "SharePoint": ["sharepoint"], "Microsoft 365": ["microsoft 365", "office 365", "M365", "microsoft office", "outlook", "microsoft teams"], "Google Workspace": ["google workspace", "gmail"],
+      "Zimbra": ["zimbra"], "Roundcube": ["roundcube"], "Atlassian": ["atlassian", "confluence", "jira", "bitbucket"], "Zoom": ["zoom (?:client|rooms|video|workplace|communications)"], "Slack": ["slack"], "Signal / WhatsApp / Telegram": ["whatsapp", "telegram", "signal (?:app|messenger|messages)"]
+    },
+    "browser": { "Chrome": ["google chrome", "chrome (?:extensions?|zero-day|browser|1\\d\\d)", "chromium", "V8"], "Firefox": ["firefox", "mozilla"], "Edge": ["microsoft edge"], "Safari": ["safari", "webkit"] },
+    "virtualisation and containers": { "VMware": ["vmware", "esxi", "vcenter", "broadcom"], "Proxmox": ["proxmox"], "Docker": ["docker", "containerd", "runc"], "Kubernetes": ["kubernetes", "k8s", "helm"], "QEMU / KVM": ["qemu", "kvm", "libvirt"], "Xen": ["xen(?:server)?"] },
+    "cloud": { "AWS": ["AWS", "amazon web services", "amazon s3"], "Azure": ["azure"], "Google Cloud": ["google cloud", "GCP"], "Cloudflare": ["cloudflared?"], "Oracle Cloud": ["oracle cloud"], "Snowflake": ["snowflake"], "Salesforce": ["salesforce", "salesloft"] },
+    "web and application server": {
+      "IIS": ["internet information services", "IIS"], ".NET": ["asp\\.net", "\\.net (?:framework|core|runtime)"], "HTTP.sys": ["http\\.sys"], "Apache": ["apache"], "nginx": ["nginx"], "Tomcat": ["tomcat"], "PHP": ["PHP", "laravel"], "Java frameworks": ["spring (?:boot|framework|cloud)", "struts", "log4j", "weblogic", "jboss"],
+      "JavaScript frameworks": ["next\\.js", "node\\.js", "react server", "vite", "express\\.js"], "WordPress": ["wordpress", "elementor", "woocommerce"], "Drupal": ["drupal"], "Joomla": ["joomla"], "Magento": ["magento", "adobe commerce"], "cPanel": ["cpanel", "plesk"], "Adobe": ["adobe", "coldfusion"]
+    },
+    "database and data": { "SQL Server": ["sql server"], "PostgreSQL": ["postgres(?:ql)?"], "MySQL / MariaDB": ["mysql", "mariadb"], "Oracle": ["oracle (?:e-business|database|fusion|peoplesoft|identity)", "oracle"], "MongoDB": ["mongodb"], "Redis": ["redis", "valkey"], "Elastic": ["elasticsearch", "kibana"], "SAP": ["SAP", "netweaver"], "CouchDB": ["couchdb"], "Grafana": ["grafana"] },
+    "developer tools": { "GitHub": ["github"], "GitLab": ["gitlab"], "Gitea / Forgejo": ["gitea", "forgejo", "gogs"], "Jenkins": ["jenkins"], "npm": ["npm"], "PyPI": ["pypi"], "Visual Studio / VS Code": ["vs ?code", "visual studio", "open vsx", "cursor (?:ide|editor)"], "Git": ["git (?:client|for windows|server)"], "n8n": ["n8n"], "TeamCity": ["teamcity", "jetbrains"] },
+    "management and backup": {
+      "Veeam": ["veeam"], "ConnectWise": ["connectwise", "screenconnect"], "SolarWinds": ["solarwinds"], "BeyondTrust": ["beyondtrust"], "SimpleHelp": ["simplehelp"], "Kaseya": ["kaseya"], "N-able": ["n-able", "n-central"], "Zabbix": ["zabbix"], "ManageEngine": ["manageengine", "zoho"], "Commvault": ["commvault"], "SCCM / Intune": ["SCCM", "configuration manager", "intune", "WSUS"],
+      "File transfer": ["moveit", "goanywhere", "crushftp", "cleo (?:harmony|vltrader)?", "serv-u", "wing ftp", "gladinet", "filezen"], "Splunk": ["splunk"], "Trend Micro": ["apex one", "trend micro (?:apex|deep)"]
+    },
+    "storage and hardware": { "QNAP": ["qnap"], "Synology": ["synology"], "Dell": ["dell"], "HP": ["HP (?:laserjet|printers?|wolf)"], "Server management": ["\\biLO\\b", "idrac", "supermicro", "BMC", "AMI megarac"], "Intel / AMD": ["intel (?:cpus?|processors?|sgx|tdx)", "AMD"], "Nvidia": ["nvidia"], "Qualcomm": ["qualcomm"], "Cameras": ["hikvision", "dahua", "ip cameras?"], "Printers": ["printers?", "papercut"] },
+    "crypto and remote shell": { "OpenSSH": ["openssh"], "OpenSSL": ["openssl"], "PuTTY / WinSCP": ["putty", "winscp"], "libssh": ["libssh2?"] },
+    "industrial": { "Siemens": ["siemens", "simatic"], "Schneider Electric": ["schneider electric"], "Rockwell": ["rockwell"], "ABB": ["ABB"], "Mitsubishi Electric": ["mitsubishi electric"], "Moxa": ["moxa"] },
+    "ai": { "OpenAI": ["openai", "chatgpt"], "Anthropic": ["anthropic", "claude"], "Copilot": ["copilot"], "Gemini": ["gemini (?:cli|ai|app)", "google gemini"], "Local models": ["ollama", "vllm", "llama\\.cpp", "langchain", "langflow", "litellm", "hugging face", "comfyui"], "MCP": ["model context protocol", "MCP servers?"] }
+  },
+  "case_sensitive": ["US", "UK", "EU", "AI", "MCP", "RATs?", "OT", "ICS", "SIM", "PLCs?", "BEC", "GRU", "FSB", "IIS", "SAP", "ABB", "AMD", "BMC", "OWA", "HPE", "PHP", "V8", "MFA", "SSO", "EDR", "ISPs?", "MSPs?", "FBI", "IOCs?", "UAE", "iOS", "PoCs?", "\\biLO\\b", "AD CS", "AD FS"],
+  "weakness": {
+    "command injection": [77, 78, 88, 917], "code injection": [94, 95, 96, 470, 1336, 74], "sql injection": [89, 564], "cross-site scripting": [79, 80, 116], "path traversal": [22, 23, 24, 35, 36, 73, 98], "file upload": [434],
+    "deserialisation": [502], "authentication bypass": [287, 288, 290, 294, 303, 304, 305, 306, 307, 1390], "missing authorisation": [284, 285, 639, 862, 863, 732, 276], "privilege management": [250, 266, 267, 268, 269, 271, 272], "hard-coded secret": [259, 321, 798, 1392],
+    "memory corruption": [119, 120, 121, 122, 123, 124, 125, 131, 190, 191, 415, 416, 476, 680, 787, 788, 805, 822, 823, 824, 825, 843, 908], "race condition": [362, 366, 367], "server-side request forgery": [918], "cross-site request forgery": [352], "xml external entity": [611, 776],
+    "information leak": [200, 201, 203, 209, 312, 319, 497, 522, 532, 538, 552], "denial of service": [400, 401, 404, 674, 770, 772, 835, 1333], "link following": [59, 61, 1386], "weak cryptography": [295, 297, 326, 327, 330, 331, 338, 345, 347], "backdoor": [506, 912], "input validation": [20, 129, 1284, 1287], "open redirect": [601], "untrusted search path": [426, 427, 428]
+  },
+  "name_context": "ransomware|gang|malware|(?:info)?stealer|RAT|botnet|backdoor|trojan|loader|spyware|wiper|worm",
+  "name_known": ["qilin", "akira", "lockbit", "clop", "cl0p", "rhysida", "ransomhub", "blackcat", "alphv", "conti", "revil", "ryuk", "hellcat", "safepay", "interlock", "warlock", "medusa", "lynx", "dragonforce", "bianlian", "cactus", "mirai", "emotet", "qakbot", "trickbot", "icedid", "lumma", "vidar", "redline", "raccoon stealer", "asyncrat", "remcos", "mimikatz", "cobalt strike", "brute ratel", "havoc", "plugx", "shadowpad", "gh0st", "lazarus", "kimsuky", "andariel", "sandworm", "turla", "gamaredon", "muddywater", "oilrig", "charming kitten", "volt typhoon", "salt typhoon", "flax typhoon", "silk typhoon", "hafnium", "midnight blizzard", "forest blizzard", "cozy bear", "fancy bear", "scattered spider", "shinyhunters", "lapsus", "magecart", "tycoon", "wannacry", "notpetya", "badbox", "raptor train", "kimwolf", "aisuru"],
+  "name_skip": ["android", "windows", "linux", "docker", "github", "telegram", "discord", "teamviewer", "anydesk", "screenconnect", "vnc", "putty", "winscp", "psexec", "powershell", "python", "nmap", "curl", "wget", "tor", "microsoft", "google", "apple", "chrome", "firefox", "unknown", "other", "anonymous", "exploit", "remote utilities", "ammyy admin", "netsupport", "radmin", "splashtop", "cloudflare", "ngrok", "rclone", "certutil", "nltest", "adfind", "metasploit", "nuclei", "sqlmap", "burp", "wireshark", "shodan", "censys", "greynoise", "vulncheck", "mimic", "phishing", "ransomware", "cryptominer", "worm", "rootkit", "wiper", "loader", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december", "korean", "chinese", "russian", "iranian", "beijing", "linux malware", "root", "defender", "payload", "merry christmas", "happy new year", "thanksgiving", "australian signals directorate", "national security agency", "nsa", "fbi", "first", "tiny", "falcon", "dn", "pewdiepie", "the cabal"]
+}

@@ -1,8 +1,10 @@
-"""Grouping articles into stories, and tagging them. No AI: word statistics, shared CVEs and word lists."""
+"""Grouping articles into stories, and tagging them. No AI: word statistics, shared CVEs and word lists (enrich.py)."""
 import hashlib
 import math
 import re
 from collections import Counter
+
+from . import enrich
 
 STOP = set("""the a an and or of to in on for with by from at is are was be been as it its this that how what why when new now via into over under after
 before more most using use used uses your you we our their his her they has have had can could will may not no but than then out up down about against
@@ -13,14 +15,6 @@ actors actor campaign targets target targeting warns multiple high severity issu
 first frequently asked questions know need everything report analysis against inside two three million users systems server servers group""".split())
 VULN = re.compile(r"\bCVE-\d|vulnerab|zero-?day|0-?day|\bRCE\b|exploit|\bpatch|privilege escalation|authentication bypass|code execution|\bflaw|injection|deserializ|proof.of.concept|\bPoC\b", re.I)
 DIGEST = re.compile(r"newsletter|round-?up|week in review|weekly (recap|update)|threat intelligence report|stormcast|patch tuesday|in other news|month in", re.I)
-TAGS = {
-    "ransomware": r"ransom", "phishing": r"phish|smish|vish", "supply chain": r"supply.chain|npm package|pypi|malicious package|dependency confusion",
-    "breach": r"data breach|breach(ed|es)?\b|leak(ed|s)?\b|stolen data", "identity": r"active directory|entra|kerberos|oauth|\bmfa\b|credential",
-    "cloud": r"\baws\b|azure|\bgcp\b|kubernetes|cloud", "network edge": r"fortinet|fortigate|\bvpn\b|firewall|cisco|palo alto|ivanti|citrix|sonicwall",
-    "nation-state": r"\bapt\d*\b|nation.state|state.sponsored|lazarus|dprk|north korea|china-|russia-|iran-", "ai": r"\bAI\b|\bLLM|agentic|prompt injection",
-    "malware": r"malware|backdoor|\bRAT\b|botnet|stealer|loader|\bworm\b|web ?shell",
-}
-TAGS = {k: re.compile(v, re.I) for k, v in TAGS.items()}
 LEAD = ("research", "news", "vendor", "national", "disclosure", "social")  # whose headline a story uses
 IOC = {"hashes": re.compile(r"\b[a-f0-9]{64}\b", re.I), "defanged": re.compile(r"\b[\w-]+(?:\[\.\]|\(\.\))[\w.\[\]-]+", re.I)}
 
@@ -36,9 +30,9 @@ def words(a):
 
 
 def annotate(a):
-    text, head = a["title"] + " " + a["body"], a["title"] + " " + a["body"][:350]
+    text = a["title"] + " " + a["body"]
+    enrich.article(a)
     a["vuln"] = bool(a["cves"] or VULN.search(a["title"]))
-    a["tags"] = [k for k, rx in TAGS.items() if rx.search(head)]
     a["iocs"] = sum(len(set(rx.findall(text))) for rx in IOC.values())
     a["digest"] = bool(DIGEST.search(a["title"])) or len(a["cves"]) > 12  # covers everything, so it is evidence of nothing
     a["words"] = words(a)
@@ -103,7 +97,7 @@ def story_score(s, now, cve_threat):
 
 def publishable(s, now, cve_threat):
     arts = sorted(s["articles"], key=lambda a: (-a["weight"], a["ts"]))
-    tags = Counter(t for a in arts for t in a["tags"])
+    labels = Counter(t for a in arts for t in a.get("labels", []))
     kinds = {a["group"] for a in arts}
     outlets = sorted({a["source"] for a in arts})
     lead = min(arts, key=lambda a: (LEAD.index(a["group"]), a["ts"]))
@@ -112,7 +106,7 @@ def publishable(s, now, cve_threat):
         "title": lead["title"], "url": lead["url"], "source": lead["source"], "heat": story_score(s, now, cve_threat),
         "first": min(a["ts"] for a in arts), "last": s["last"], "outlets": outlets, "count": len(arts),
         "early": len(outlets) == 1 and "news" not in kinds, "vuln": any(a["vuln"] for a in arts),
-        "cves": sorted(s["focus"], key=lambda c: -cve_threat.get(c, 0))[:12], "tags": [t for t, n in tags.most_common(3) if n * 3 >= len(arts)],
+        "cves": sorted(s["focus"], key=lambda c: -cve_threat.get(c, 0))[:12], **enrich.merge(arts), "groups": sorted(kinds), "labels": [t for t, _ in labels.most_common(8)],
         "iocs": sum(a["iocs"] for a in arts),
         "articles": [{k: a[k] for k in ("title", "url", "source", "ts")} for a in sorted(arts, key=lambda a: -a["ts"])[:15]],
     }

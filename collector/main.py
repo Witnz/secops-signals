@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import score, stories, streams, text
+from . import enrich, score, stories, streams, text
 from .net import Fetcher
 
 ROOT = Path(__file__).parent.parent
@@ -44,6 +44,15 @@ def feed_ok(body):
     text.parse_feed(body)
 
 
+def source_ok(x):
+    return lambda body: text.parse(body, x)
+
+
+def source_url(x, now):
+    """Addresses may contain {today}, {week} (a week ago) and {year}."""
+    return x["url"].replace("{today}", day(now)).replace("{week}", day(now - 7 * DAY)).replace("{year}", day(now)[:4])
+
+
 def euvd_ts(s):
     try:
         return int(datetime.strptime(re.sub(r"\s+", " ", s), "%b %d, %Y, %I:%M:%S %p").replace(tzinfo=timezone.utc).timestamp())
@@ -68,7 +77,9 @@ def fetch_all(f, feeds, now):
                                      3600, need(dict), f"nvd-{i}")
     jobs.update(streams.jobs(now, need))
     for x in feeds:
-        jobs["feed:" + x["name"]] = (x["url"], 0, feed_ok, None)
+        jobs["feed:" + x["name"]] = (source_url(x, now), x.get("every", 0), source_ok(x), x["name"] + x["url"] if "{" in x["url"] else None)
+    for c in enrich.CLUSTERS:
+        jobs["MISP " + c] = (f"{enrich.GALAXY}{c}.json", 20 * 3600, need(dict), None)
 
     def run(kv):
         name, (url, age, check, key) = kv
@@ -91,7 +102,7 @@ def load_articles(raw, feeds, cache, now):
         if not body:
             continue
         try:
-            items = text.parse_feed(body)
+            items = text.parse(body, x)
         except Exception:  # an old cached copy that no longer parses
             continue
         # Items without a date: remember when each address was first seen. What a source already listed when it was added (0) is not news.
@@ -110,12 +121,12 @@ def load_articles(raw, feeds, cache, now):
                 continue
             ts = min(it["ts"] or dates[it["url"]], int(now))
             if now - ts <= NEWS_DAYS * DAY:
-                store[it["url"]] = {"title": it["title"], "url": it["url"], "ts": ts, "cves": it["cves"], "body": it["body"][:2500],
+                store[it["url"]] = {"title": it["title"], "url": it["url"], "ts": ts, "cves": it["cves"], "body": it["body"][:2500], "labels": it["labels"],
                                     "source": x["name"], "group": x["group"], "weight": x["weight"]}
     store = {u: a for u, a in store.items() if now - a["ts"] <= NEWS_DAYS * DAY}
     store_f.write_text(json.dumps(store), encoding="utf-8")
     undated_f.write_text(json.dumps(undated), encoding="utf-8")
-    return [stories.annotate(dict(a)) for a in store.values()], advisories, upcoming
+    return enrich.tag_names([stories.annotate(dict(a)) for a in store.values()], enrich.load_names(raw)), advisories, upcoming
 
 
 def nvd_recent(raw):
@@ -137,16 +148,18 @@ def nvd_recent(raw):
 def ssvc_of(f, cve):
     j = js(f.get("CVE.org", f"https://cveawg.mitre.org/api/cve/{cve}", 20 * 3600, need(dict), None)) or {}
     c = j.get("containers", {})
-    val = ""
+    val, options = "", {}
     for a in c.get("adp", []):
         for m in a.get("metrics", []):
             o = m.get("other", {})
             if o.get("type") == "ssvc":
                 for opt in o["content"].get("options", []):
                     val = opt.get("Exploitation", val)
+                    options.update(opt)
     aff = [(text.clean(a.get("vendor"), 60), text.clean(a.get("product"), 90)) for a in c.get("cna", {}).get("affected", [])]
-    return {"ssvc": val, "vendors": sorted({v for v, _ in aff if v and v != "n/a"}), "products": sorted({p for _, p in aff if p and p != "n/a"})[:25],
-            "title": text.clean(c.get("cna", {}).get("title"), 160), "published": text.to_ts(j.get("cveMetadata", {}).get("datePublished"))}
+    title = text.clean(c.get("cna", {}).get("title"), 160)
+    return {"facts": enrich.cve(c, options, " | ".join([title, *(f"{v} {p}" for v, p in aff[:25])])), "ssvc": val, "vendors": sorted({v for v, _ in aff if v and v != "n/a"}), "products": sorted({p for _, p in aff if p and p != "n/a"})[:25],
+            "title": title, "published": text.to_ts(j.get("cveMetadata", {}).get("datePublished"))}
 
 
 def epss_history(f, cves, now):
@@ -297,8 +310,12 @@ def build(raw, f, feeds, state, cache, now):
             # Honeypots see old bugs scanned for ever: that is background noise, so it only keeps a recent CVE fresh.
             "last_evidence": max([t for _, t in events] + ([int(now - DAY)] if circl_x.get(c) and now - (published or 0) < score.F["freshness"]["background_after_days"] * DAY else []), default=None),
             "events": sorted(({"kind": kind, "ts": t} for kind, t in events if kind not in ("article", "trending")), key=lambda v: -v["ts"])[:10],
-            "articles": [{q: a[q] for q in ("title", "url", "source", "ts")} for a in arts[:8]],
+            "articles": [{q: a[q] for q in ("title", "url", "source", "ts")} for a in arts[:8]], **d["facts"],
         }
+        if not rec["tech"]:  # sparse record: fall back on the words we have
+            rec["tech"], rec["tech_class"] = enrich.tech_of(" | ".join([rec["title"], *rec["vendors"], *rec["products"][:5]]))
+        for q in ("actors", "malware", "sectors"):
+            rec[q] = sorted({t for a in arts if len(a["cves"]) <= 3 for t in a[q]})[:6]
         rec.update(score.threat(rec, now))
         rec["momentum"] = score.momentum(events, now)
         rec["stage"] = score.stage(rec)
@@ -307,7 +324,13 @@ def build(raw, f, feeds, state, cache, now):
 
     threat = {r["id"]: r["threat"] for r in out}
     st = [stories.publishable(s, now, threat) for s in stories.cluster(articles) + stories.digests(articles)]
-    st = sorted((s for s in st if s["heat"] > 0), key=lambda s: (-s["heat"], s["id"]))[:300]
+    st = sorted((s for s in st if s["heat"] > 0), key=lambda s: (-s["heat"], s["id"]))[:600]
+    facts = {r["id"]: r for r in out}
+    for s in st:  # a story is also about the products of the CVEs it names
+        for q in ("tech", "tech_class"):
+            s[q] = list(dict.fromkeys(s[q] + [t for c in s["cves"][:3] if c in facts for t in facts[c][q]]))[:6]
+        s["weakness"] = sorted({t for c in s["cves"][:3] if c in facts for t in facts[c]["weakness"]})
+        s["threat"] = max((threat.get(c, 0) for c in s["cves"]), default=0)
     up = [{"title": u["title"], "url": u["url"], "ts": u["ts"], "body": text.clean(u["body"], 260)} for u in upcoming]
     fresh = sorted(recent.values(), key=lambda r: -(r["published"] or 0))
     extra = {"supply_chain.json": chain, "ransomware.json": streams.ransomware(raw, cache, now), "internet.json": streams.internet(raw, state, now),

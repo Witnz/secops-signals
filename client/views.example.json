@@ -1,0 +1,6 @@
+[
+  {"name": "Attacked from the internet, no login", "from": "cves", "where": {"stage": "exploited", "attack": {"all": ["remote", "no login"]}, "last_evidence": {"days": 14}}, "limit": 10},
+  {"name": "Edge devices", "from": "cves", "where": {"tech_class": "network edge", "threat": {"min": 40}}, "sort": "threat"},
+  {"name": "Ransomware and breaches", "from": "stories", "where": {"kind": ["ransomware", "breach"], "last": {"days": 3}}},
+  {"name": "Supply chain", "from": "stories", "any": [{"kind": "supply chain"}, {"tags": "supply chain"}]}
+]

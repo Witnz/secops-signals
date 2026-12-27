@@ -3,6 +3,7 @@
   python pull.py --repo https://github.com/OWNER/REPO.git --watchlist watchlist.json --out secops.json
   python pull.py --dir ../out --watchlist watchlist.json --out secops.json
 
+Add --views views.json for lists of your own, see views.py.
 Add --feeds feeds.json to read feeds of your own from this machine too (needs requirements.txt, see private.py).
 
 Standard library only without --feeds. The watchlist never leaves this machine: matching happens here, not in the collector.
@@ -16,6 +17,8 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+
+import views
 
 FILES = ("signals.json", "stories.json", "upcoming.json", "recent.json", "status.json", "supply_chain.json", "ransomware.json", "internet.json", "providers.json", "eol.json")
 IMPORTANCE = {"critical": 1.25, "normal": 1.0, "low": 0.75}
@@ -83,7 +86,7 @@ def cve_text(r):
     return " | ".join([*vendors, *(f"{v} {p}" for v in vendors[:3] for p in r.get("products") or []), *(r.get("products") or [])])
 
 
-def build(d, watch, now):
+def build(d, watch, now, saved=()):
     cves = []
     for r in d["signals"]:
         m = watch.match(cve_text(r), " | ".join([r["title"], r["desc"], *(a["title"] for a in r["articles"])]))
@@ -91,7 +94,7 @@ def build(d, watch, now):
         cves.append({**r, "mine": [n for n, _ in m][:3], "priority": round(min(100, r["threat"] * rel)), "url": "https://vulnerability.circl.lu/vuln/" + r["id"],
                      "why_text": " · ".join(r["why"][:5]), "epss_pct": round((r["epss"] or 0) * 100), "outlet_count": r["outlets"]})
     slim = ("id", "title", "url", "threat", "priority", "momentum", "confidence", "stage", "mine", "why_text", "epss_pct", "cvss", "hype", "sightings_week",
-            "kev_due", "outlet_count", "parts", "last_evidence", "pocs", "social", "msrc_likely", "msrc_disclosed", "debian")
+            "kev_due", "outlet_count", "parts", "tech", "tech_class", "weakness", "attack", "actors", "malware", "sectors", "last_evidence", "pocs", "social", "msrc_likely", "msrc_disclosed", "debian")
 
     def rows(rs, n):
         return [{k: r.get(k) for k in slim} for r in rs[:n]]
@@ -105,7 +108,8 @@ def build(d, watch, now):
     for s in d["stories"]:
         m = [n for n, _ in watch.match("", " | ".join([s["title"], *(a["title"] for a in s["articles"])]))] or [n for c in s["cves"][:3] for n in mine_ids.get(c, [])]
         m = s.get("mine", []) + m
-        st.append({**{k: s[k] for k in ("title", "source", "heat", "last", "count", "early", "tags", "cves", "vuln")}, "url": safe(s["url"]), "mine": sorted(set(m))[:2],
+        st.append({**{k: s[k] for k in ("title", "source", "heat", "last", "count", "early", "tags", "cves", "vuln", "outlets")}, "kind": s.get("kind", "other"), "threat": s.get("threat", 0),
+                   **{k: s.get(k, []) for k in ("tech", "tech_class", "weakness", "actors", "malware", "sectors", "regions", "groups", "labels")}, "url": safe(s["url"]), "mine": sorted(set(m))[:2],
                    "outlet_count": len(s["outlets"]), "rank": s["heat"] + (12 if m else 0),
                    "articles": [{**a, "url": safe(a["url"])} for a in s["articles"][:6] if safe(a["url"])]})
     st = sorted((s for s in st if s["url"]), key=lambda s: -s["rank"])
@@ -136,11 +140,13 @@ def build(d, watch, now):
         if extra[m[0][0]] <= 3:  # one noisy product must not fill the list
             fresh.append({"id": r["id"], "title": r["desc"][:140], "cvss": r["cvss"], "published": r["published"], "mine": m[0][0], "url": "https://nvd.nist.gov/vuln/detail/" + r["id"]})
     up = [{"title": u["title"], "url": safe(u["url"]), "ts": u["ts"], "mine": m} for u in d["upcoming"] if (m := watch.vendor(u["title"]))]
+    everything = {"cves": cves, "stories": st}
     age_h = (now - d["status"]["generated"]) / 3600
     return {
         "generated": d["status"]["generated"], "stale": age_h > MAX_AGE_H, "sources_ok": d["status"]["sources_ok"], "sources_total": d["status"]["sources_total"],
         "failed": [s["name"] for s in d["status"]["sources"] if not s["ok"]],
         "counts": {"act": len(act), "exploited": sum(r["stage"] == "exploited" for r in cves), "heating": len(heat), "stories": len(st), "articles": d["status"]["articles"], "cves": len(cves), "new": len(d["recent"])},
+        "views": views.run(saved, everything, now), "facets": views.facets(everything),
         "act": rows(act, 12), "board": rows(cves, 15), "heating": rows(heat, 10),
         "ahead_of_kev": rows(ahead, 12), "mine_watch": rows(watch_mine, 25), "likely_next": rows(likely, 12), "debian_open": sorted(unfixed, key=lambda r: -r["threat"])[:15],
         "talked": rows(sorted((r for r in cves if r["social"]), key=lambda r: -r["social"]), 10),
@@ -164,10 +170,12 @@ def main():
     src.add_argument("--dir")
     ap.add_argument("--branch", default="data")
     ap.add_argument("--watchlist", required=True)
+    ap.add_argument("--views", help="your saved filters")
     ap.add_argument("--feeds", help="private feed list, fetched from this machine")
     ap.add_argument("--cache", help="cache for --feeds; default: .feeds-cache beside the list")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    saved = json.loads(Path(a.views).read_text(encoding="utf-8")) if a.views else []
     watch = Watchlist(json.loads(Path(a.watchlist).read_text(encoding="utf-8")))
     tmp = fetch(a.repo, a.branch) if a.repo else None
     try:
@@ -178,10 +186,12 @@ def main():
     if a.feeds:
         import private
         private.merge(data, json.loads(Path(a.feeds).read_text(encoding="utf-8")), a.cache or Path(a.feeds).parent / ".feeds-cache", time.time())
-    res, out = build(data, watch, time.time()), Path(a.out)
+    res, out = build(data, watch, time.time(), saved), Path(a.out)
     part = out.with_name(out.name + ".part")
     part.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
     part.replace(out)  # readers never see a half-written file
+    for v in res["views"].values():
+        print(f"  view {v['name']}: {v['count']}")
     print("counts", res["counts"], "| new for you", len(res["fresh"]), "| upcoming", len(res["upcoming"]), "| stale" if res["stale"] else "")
 
 

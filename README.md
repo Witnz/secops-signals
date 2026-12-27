@@ -8,13 +8,42 @@ plain JSON on the `data` branch.
 - **Exploitation:** CISA KEV, ENISA EUVD, Microsoft's exploited and "more likely" verdicts, CIRCL sightings, CISA's SSVC assessments (from CVE.org)
 - **Exploit code:** PoC Index (GitHub PoCs, Nuclei, Metasploit, Exploit-DB, Vulhub)
 - **Likelihood and severity:** FIRST EPSS, CVSS, NVD for the last seven days of new CVEs
-- **Attention:** CVEmon hype, CIRCL sighting counts, distinct Bluesky accounts, and the vendor, national, research and news feeds in `sources.json`
+- **Attention:** CVEmon hype, CIRCL sighting counts, distinct Bluesky and Mastodon accounts, and the vendor, national, research and news feeds and JSON APIs in `sources.json`
 - **Advance notice:** Zero Day Initiative's upcoming list
 - **Fix status:** Debian's security tracker, per release
 - **Supply chain:** GitHub advisories and malicious packages
 - **Surroundings:** ransomware totals (never victims' names), SANS infocon and scanned ports, provider status pages, end-of-life dates
 
 Streams other than the core two (CISA KEV and PoC Index) are optional: a broken one is skipped and reported.
+
+## Tags
+
+Every CVE and story is tagged so that it can be filtered. No AI is involved: the tags come from facts in the CVE record and from
+the word lists in `taxonomy.json`.
+
+| Tag | On | From |
+| --- | --- | --- |
+| `kind` | stories | headline: ransomware, breach, supply chain, vulnerability, phishing, malware, threat actor, law and policy, detection, outage, release, guidance, advisory, research, other |
+| `tags`, `sectors`, `regions` | stories | headline and opening lines |
+| `tech`, `tech_class` | both | product names, grouped into classes such as "network edge" |
+| `weakness` | both | CWE numbers, in plain words |
+| `attack` | CVEs | CVSS vector (remote, no login, no click, easy) and CISA's assessment (automatable, full control) |
+| `actors`, `malware` | both | [MISP galaxy](https://github.com/MISP/misp-galaxy) names; ordinary words need a word such as "ransomware" beside them |
+| `labels` | stories | the source's own categories |
+
+## Adding a source
+
+A feed is one line in `sources.json`. So is a JSON API: say where the list is and which fields to use.
+
+```json
+{"name": "Example", "url": "https://api.example.com/items?since={week}", "group": "news", "weight": 0.6, "type": "json",
+ "items": "data.rows", "title": "{id}: {name}", "link": ["url", "https://example.com/{id}"], "date": "created", "body": ["summary"],
+ "labels": "tags", "where": {"public": true}, "every": 3600}
+```
+
+A setting is a path (`data.rows`), a template with paths in braces, or a list of which the first with a value is used (`body` joins
+them all). `items` may be empty if the answer is itself a list. The address may contain `{today}`, `{week}` and `{year}`. `every` is
+the shortest time between downloads, in seconds. An API that follows [JSON Feed](https://jsonfeed.org) needs only `"type": "json"`.
 
 ## The formulas
 
@@ -36,7 +65,13 @@ python client/pull.py --repo https://github.com/OWNER/REPO.git --watchlist watch
 ```
 
 The client checks every file against its SHA-256, then matches it to your own watchlist (see `client/watchlist.example.json`)
-on your machine. **Never commit your watchlist or feed list:** they show what you run.
+on your machine. **Never commit your watchlist, feed list or views:** they show what you run.
+
+### Filters
+
+Add `--views views.json` to get lists of your own in the output, under `views`. `client/views.example.json` has examples and
+`client/views.py` describes the conditions. Under `facets` the output lists every value you can filter on, with counts. A mistyped
+field stops the run instead of giving an empty list.
 
 ### Feeds of your own
 
