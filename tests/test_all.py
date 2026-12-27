@@ -259,6 +259,16 @@ class PrivateFeeds(unittest.TestCase):
         self.assertEqual([p["name"] for p in out["providers"]], ["Acme"])
         self.assertEqual((out["sources_ok"], out["sources_total"]), (3, 3))
 
+    def test_own_feeds_are_evidence(self):
+        cves, *_ = main.build({**dict.fromkeys(["PoC Index", "PoC Index CVSS", "PoC Index EPSS", "ENISA EUVD", "CIRCL sightings", "CIRCL exploited", "CVEmon"]),
+                               "CISA KEV": json.dumps({"vulnerabilities": [{"cveID": "CVE-2026-7000", "dateAdded": main.day(NOW - 50 * DAY), "vendorProject": "Acme", "product": "Gate"}]}).encode()},
+                              mock.Mock(get=lambda *a, **k: None), [], {}, tempfile.mkdtemp(), NOW)
+        before = cves[0]["threat"]
+        with mock.patch.object(self, "data", return_value={**self.data(), "signals": cves}):
+            out = self.merged(lambda *_: (b"<rss><channel><item><title>CVE-2026-7000</title><link>https://acme.test/1</link><pubDate>Fri, 15 Jan 2027 07:00:00 GMT</pubDate></item></channel></rss>", None))
+        self.assertEqual([r["id"] for r in out["act"]], ["CVE-2026-7000"])  # 50-day-old evidence alone would have dropped it
+        self.assertGreater(out["act"][0]["threat"], before)
+
     def test_dead_feeds_change_nothing_but_the_status(self):
         out = self.merged(mock.Mock(side_effect=OSError))
         self.assertEqual((len(out["stories"]), out["sources_ok"], out["sources_total"], len(out["failed"])), (1, 1, 3, 2))

@@ -1,14 +1,14 @@
 """Feeds you would rather not name in public: fetched and parsed on this machine, then joined to the downloaded stories.
 
-They get the collector's own treatment (HTTPS only, hardened XML parsing, markup removed, last good copy kept). A CVE's threat
-score is not changed by them, because it is computed before the download.
+They get the collector's own treatment (HTTPS only, hardened XML parsing, markup removed, last good copy kept),
+and they count as evidence for the CVEs they name, as they would in the collector.
 """
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from collector import main as collector, stories, streams  # noqa: E402
+from collector import main as collector, score, stories, streams  # noqa: E402
 from collector.net import Fetcher  # noqa: E402
 
 
@@ -31,6 +31,21 @@ def merge(data, feeds, cache, now):
         p = product[a["source"]]
         if p and p.lower() not in a["title"].lower():  # release feeds often give only a version number
             a["title"] = f"{p}: {a['title']}"
+
+    named = {}
+    for a in articles:
+        if not a["digest"]:
+            for c in a["cves"]:
+                named.setdefault(c, []).append(a)
+    for r in data["signals"]:
+        if arts := named.get(r["id"]):
+            r["articles"] = sorted(r["articles"] + [{k: a[k] for k in ("title", "url", "source", "ts")} for a in arts], key=lambda a: -a["ts"])[:8]
+            r["outlets"] += len({a["source"] for a in arts})
+            r["last_evidence"] = max([r["last_evidence"] or 0] + [a["ts"] for a in arts])
+            r.update(score.threat(r, now))
+            r["momentum"] = max(r["momentum"], score.momentum([(e["kind"], e["ts"]) for e in r["events"]] + [("article", a["ts"]) for a in r["articles"]], now))
+            r["stage"] = score.stage(r)
+    data["signals"].sort(key=lambda r: (-r["threat"], -r["momentum"], r["id"]))
 
     threat = {r["id"]: r["threat"] for r in data["signals"]}
     for s in stories.cluster(articles) + stories.digests(articles):
