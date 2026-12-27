@@ -1,0 +1,12 @@
+{
+  "_note": "Every number used to score a CVE. Threat = (exploited + weaponised + likelihood + attention + severity) x freshness. Maximum 100.",
+  "exploited":  {"max": 40, "kev": 32, "euvd": 26, "msrc_exploited": 28, "circl_exploited": 22, "ssvc_active": 24, "ransomware": 4, "each_extra_source": 3},
+  "weaponised": {"max": 20, "metasploit": 16, "nuclei": 11, "exploitdb": 9, "vulhub": 7, "ssvc_poc": 5, "poc_max": 8, "poc_full_at": 50, "each_extra_kind": 2},
+  "likelihood": {"max": 15, "epss": 11, "rise": 4, "rise_full_at": 0.3, "msrc_likely": 4},
+  "attention":  {"max": 15, "outlets": 7, "outlets_full_at": 6, "hype": 5, "sightings_week": 3, "sightings_full_at": 200, "social": 3, "social_full_at": 25},
+  "severity":   {"max": 10},
+  "freshness":  {"floor": 0.45, "half_life_days": 21, "background_after_days": 365},
+  "momentum":   {"half_life_hours": 72, "kev": 30, "euvd": 22, "circl_exploited": 20, "msrc_exploited": 26, "ssvc_active": 24, "metasploit": 22, "nuclei": 14, "exploitdb": 10, "poc": 8, "epss_jump": 14, "article": 6, "trending": 8, "published": 4},
+  "confidence": {"families": ["exploited", "weaponised", "likelihood", "attention", "severity"]},
+  "stages":     {"heating_momentum": 12}
+}

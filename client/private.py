@@ -1,0 +1,53 @@
+"""Feeds you would rather not name in public: fetched and parsed on this machine, then joined to the downloaded stories.
+
+They get the collector's own treatment (HTTPS only, hardened XML parsing, markup removed, last good copy kept). A CVE's threat
+score is not changed by them, because it is computed before the download.
+"""
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from collector import main as collector, stories, streams  # noqa: E402
+from collector.net import Fetcher  # noqa: E402
+
+
+def merge(data, feeds, cache, now):
+    pages = {x["name"]: x["url"].rstrip("/") for x in feeds if x["group"] == "status"}
+    feeds = [x for x in feeds if x["group"] != "status"]
+    if bad := [x["name"] for x in feeds if x["group"] not in stories.LEAD]:
+        raise SystemExit(f"unknown group for: {', '.join(bad)}")
+    f = Fetcher(cache, now, tries=2)
+    jobs = [("feed:" + x["name"], x["url"], 0, collector.feed_ok) for x in feeds]
+    jobs += [("status:" + n, u + "/api/v2/summary.json", 0, collector.need(dict)) for n, u in pages.items()]
+    with ThreadPoolExecutor(8) as ex:
+        raw = dict(zip([j[0] for j in jobs], ex.map(lambda j: f.get(*j), jobs)))
+    f.prune()
+
+    articles, _, _ = collector.load_articles(raw, feeds, cache, now)
+    product = {x["name"]: x.get("product") for x in feeds}
+    articles = [a for a in articles if a["source"] in product]  # a feed taken off the list goes at once
+    for a in articles:
+        p = product[a["source"]]
+        if p and p.lower() not in a["title"].lower():  # release feeds often give only a version number
+            a["title"] = f"{p}: {a['title']}"
+
+    threat = {r["id"]: r["threat"] for r in data["signals"]}
+    for s in stories.cluster(articles) + stories.digests(articles):
+        new = stories.publishable(s, now, threat)
+        new["mine"] = sorted({product[o] for o in new["outlets"] if product[o]})
+        old = next((o for o in data["stories"] if len(o["cves"]) <= 3 and set(o["cves"]) & set(new["cves"])), None)
+        if old is None:
+            if new["heat"] > 0:
+                data["stories"].append(new)
+            continue
+        old.update(outlets=sorted({*old["outlets"], *new["outlets"]}), count=old["count"] + new["count"], last=max(old["last"], new["last"]), heat=max(old["heat"], new["heat"]),
+                   early=False, mine=sorted({*old.get("mine", []), *new["mine"]}), articles=sorted(old["articles"] + new["articles"], key=lambda a: -a["ts"])[:15])
+
+    if pages:
+        data["providers"] += streams.providers(raw, pages)
+    st = data["status"]
+    st["sources"] += [{"name": n.split(":", 1)[1] + " (private)", **s} for n, s in f.status.items()]
+    st["sources_ok"] += sum(s["ok"] for s in f.status.values())
+    st["sources_total"] += len(f.status)
+    st["articles"] += len(articles)

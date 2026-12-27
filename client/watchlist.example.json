@@ -1,0 +1,4 @@
+[
+  {"name": "Example Server", "terms": ["example server", "examplecorp server"], "importance": "critical"},
+  {"name": "Example VPN", "terms": ["example vpn"], "importance": "normal"}
+]

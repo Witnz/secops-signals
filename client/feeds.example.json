@@ -1,0 +1,4 @@
+[
+  {"name": "Example Server releases", "url": "https://example.com/releases.atom", "group": "vendor", "weight": 1.0, "product": "Example Server"},
+  {"name": "Example VPN", "url": "https://status.example.com", "group": "status"}
+]
