@@ -1,7 +1,7 @@
 # secops-signals
 
-Collects public security data every 30 minutes, joins it by CVE, scores it, and groups the news into stories. The result is
-plain JSON on the `data` branch.
+Collects public security data every 30 minutes, joins it by CVE, scores it, and turns the news into stories and events. The result
+is plain JSON on the `data` branch.
 
 ## What it collects
 
@@ -30,6 +30,25 @@ the word lists in `taxonomy.json`.
 | `attack` | CVEs | CVSS vector (remote, no login, no click, easy) and CISA's assessment (automatable, full control) |
 | `actors`, `malware` | both | [MISP galaxy](https://github.com/MISP/misp-galaxy) names; ordinary words need a word such as "ransomware" beside them |
 | `labels` | stories | the source's own categories |
+
+## Stories and events
+
+No AI here either. `collector/match.py` puts articles about the same thing into one **story**. It compares names, wording and CVEs,
+and ignores what a source writes under every headline. A name counts for more when it is suddenly everywhere than when it is in the news every day. Sources
+that only list code are marked `"listing": true` and join a story only through a CVE.
+
+`collector/events.py` turns a story into an **event** when something happened: a breach, ransomware, theft, arrest, outage, malware
+campaign, supply chain attack, or a vulnerability that at least two sources report or that has a public exploit. In `events.json` each has:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `aliases` | stays the same for as long as the event is remembered (90 days after its last article); when two events turn out to be one, the older ID stays and the other becomes an alias |
+| `stage` | vulnerabilities: disclosed, exploit public, exploited. Others: reported, denied, confirmed, arrests, resolved. The furthest stage reached |
+| `fix` | "available", "none yet", or empty if nobody has said |
+| `timeline` | each step with its date, who said so and a link. Facts from the CVE data come before headline wording |
+| `changed` | the latest new step and when it was first seen here |
+
+Steps taken from headlines can be wrong, so follow the link before acting on one.
 
 ## Adding a source
 
@@ -70,13 +89,13 @@ on your machine. **Never commit your watchlist, feed list or views:** they show 
 ### Filters
 
 Add `--views views.json` to get lists of your own in the output, under `views`. `client/views.example.json` has examples and
-`client/views.py` describes the conditions. Under `facets` the output lists every value you can filter on, with counts. A mistyped
+`client/views.py` describes the conditions; they work on CVEs, stories and events. Under `facets` the output lists every value you can filter on, with counts. A mistyped
 field stops the run instead of giving an empty list.
 
 ### Feeds of your own
 
 `sources.json` is public, so a feed for a niche product tells people what you run. Keep such feeds in a private list and add
-`--feeds feeds.json`: they are fetched from your machine and joined to the public stories there. The format is in
+`--feeds feeds.json`: they are fetched from your machine and joined to the public stories and events there. The format is in
 `client/feeds.example.json`; group `status` takes the address of a Statuspage site. This option needs `requirements.txt`.
 
 ## Run the collector

@@ -21,6 +21,7 @@ from pathlib import Path
 import views
 
 FILES = ("signals.json", "stories.json", "upcoming.json", "recent.json", "status.json", "supply_chain.json", "ransomware.json", "internet.json", "providers.json", "eol.json")
+OPTIONAL = ("events.json",)  # not in data published by older versions
 IMPORTANCE = {"critical": 1.25, "normal": 1.0, "low": 0.75}
 SEEN_IN = {"product": 1.0, "text": 0.7}  # listed as affected, or only mentioned in the description
 MAX_AGE_H = 3
@@ -32,7 +33,7 @@ def load(folder):
     if man.get("version") != 1:
         raise SystemExit("unsupported data version")
     out = {}
-    for name in FILES:
+    for name in FILES + tuple(n for n in OPTIONAL if n in man["files"]):
         body = (folder / name).read_bytes()
         if hashlib.sha256(body).hexdigest() != man["files"][name]["sha256"]:
             raise SystemExit(f"checksum mismatch in {name}; keeping the previous output")
@@ -104,15 +105,24 @@ def build(d, watch, now, saved=()):
     heat = sorted((r for r in cves if r["stage"] == "heating" or (r["momentum"] >= 12 and not r["mine"])), key=lambda r: (-bool(r["mine"]), -r["momentum"]))
 
     mine_ids = {r["id"]: r["mine"] for r in mine}
+
+    def whose(s):
+        return s.get("mine", []) + ([n for n, _ in watch.match("", " | ".join([s["title"], *(a["title"] for a in s["articles"])]))] or [n for c in s["cves"][:3] for n in mine_ids.get(c, [])])
     st = []
     for s in d["stories"]:
-        m = [n for n, _ in watch.match("", " | ".join([s["title"], *(a["title"] for a in s["articles"])]))] or [n for c in s["cves"][:3] for n in mine_ids.get(c, [])]
-        m = s.get("mine", []) + m
+        m = whose(s)
         st.append({**{k: s[k] for k in ("title", "source", "heat", "last", "count", "early", "tags", "cves", "vuln", "outlets")}, "kind": s.get("kind", "other"), "threat": s.get("threat", 0),
                    **{k: s.get(k, []) for k in ("tech", "tech_class", "weakness", "actors", "malware", "sectors", "regions", "groups", "labels")}, "url": safe(s["url"]), "mine": sorted(set(m))[:2],
                    "outlet_count": len(s["outlets"]), "rank": s["heat"] + (12 if m else 0),
                    "articles": [{**a, "url": safe(a["url"])} for a in s["articles"][:6] if safe(a["url"])]})
     st = sorted((s for s in st if s["url"]), key=lambda s: -s["rank"])
+
+    ev = []
+    for e in d.get("events", []):
+        m, ch = whose(e), e.get("changed") or {}
+        ev.append({**e, "url": safe(e["url"]), "mine": sorted(set(m))[:2], "outlet_count": len(e["outlets"]), "rank": e["heat"] + (12 if m else 0), "changed_at": ch.get("at"), "changed_step": ch.get("step"),
+                   "timeline": [{**t, "url": safe(t["url"])} for t in e["timeline"]], "articles": [{**a, "url": safe(a["url"])} for a in e["articles"][:6] if safe(a["url"])]})
+    ev = sorted((e for e in ev if e["url"]), key=lambda e: -e["rank"])
 
     # Exploited according to someone, but not (yet) in CISA's catalogue: the head start.
     ahead = sorted((r for r in cves if r["stage"] == "exploited" and not r["kev"] and now - (r["published_ts"] or 0) < 365 * 86400), key=lambda r: (-bool(r["mine"]), -r["threat"]))
@@ -140,12 +150,12 @@ def build(d, watch, now, saved=()):
         if extra[m[0][0]] <= 3:  # one noisy product must not fill the list
             fresh.append({"id": r["id"], "title": r["desc"][:140], "cvss": r["cvss"], "published": r["published"], "mine": m[0][0], "url": "https://nvd.nist.gov/vuln/detail/" + r["id"]})
     up = [{"title": u["title"], "url": safe(u["url"]), "ts": u["ts"], "mine": m} for u in d["upcoming"] if (m := watch.vendor(u["title"]))]
-    everything = {"cves": cves, "stories": st}
+    everything = {"cves": cves, "stories": st, "events": ev}
     age_h = (now - d["status"]["generated"]) / 3600
     return {
         "generated": d["status"]["generated"], "stale": age_h > MAX_AGE_H, "sources_ok": d["status"]["sources_ok"], "sources_total": d["status"]["sources_total"],
         "failed": [s["name"] for s in d["status"]["sources"] if not s["ok"]],
-        "counts": {"act": len(act), "exploited": sum(r["stage"] == "exploited" for r in cves), "heating": len(heat), "stories": len(st), "articles": d["status"]["articles"], "cves": len(cves), "new": len(d["recent"])},
+        "counts": {"act": len(act), "exploited": sum(r["stage"] == "exploited" for r in cves), "heating": len(heat), "stories": len(st), "events": len(ev), "articles": d["status"]["articles"], "cves": len(cves), "new": len(d["recent"])},
         "views": views.run(saved, everything, now), "facets": views.facets(everything),
         "act": rows(act, 12), "board": rows(cves, 15), "heating": rows(heat, 10),
         "ahead_of_kev": rows(ahead, 12), "mine_watch": rows(watch_mine, 25), "likely_next": rows(likely, 12), "debian_open": sorted(unfixed, key=lambda r: -r["threat"])[:15],
@@ -157,6 +167,8 @@ def build(d, watch, now, saved=()):
                          "critical": [{**a, "url": safe(a["url"])} for a in chain.get("advisories", []) if a["severity"] == "critical"][:10]},
         "hype": rows(sorted((r for r in cves if r["hype"]), key=lambda r: -r["hype"]), 10),
         "sighted": rows(sorted((r for r in cves if r["sightings_week"]), key=lambda r: -r["sightings_week"]), 10),
+        "events": ev[:20], "events_mine": [e for e in ev if e["mine"]][:12], "incidents": [e for e in ev if e["type"] != "vulnerability"][:15],
+        "events_moved": sorted((e for e in ev if e["changed_at"] and now - e["changed_at"] < 2 * 86400), key=lambda e: (-bool(e["mine"]), -e["changed_at"], -e["rank"]))[:15],
         "stories": [s for s in st if s["vuln"] or s["cves"]][:20], "news": [s for s in st if not (s["vuln"] or s["cves"])][:12],
         "early": sorted((s for s in st if s["early"] and s["vuln"]), key=lambda s: -s["last"])[:10],
         "fresh": fresh[:12], "fresh_more": sum(extra.values()) - len(fresh[:12]), "upcoming": sorted(up, key=lambda u: -(u["ts"] or 0))[:10],

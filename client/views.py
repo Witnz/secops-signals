@@ -2,7 +2,7 @@
 
   {"name": "Edge devices under attack", "from": "cves", "where": {"stage": "exploited", "tech_class": "network edge"}, "limit": 10}
 
-from:   "cves" or "stories"
+from:   "cves", "stories" or "events"
 where:  every condition must hold. A condition is
           a value or a list      any of these; for fields that hold lists, any overlap
           true / false           set, or empty
@@ -16,10 +16,12 @@ import re
 from collections import Counter
 
 FACETS = {"cves": ("stage", "mine", "tech", "tech_class", "weakness", "attack", "actors", "malware", "sectors"),
-          "stories": ("kind", "mine", "tags", "tech", "tech_class", "weakness", "actors", "malware", "sectors", "regions", "groups", "outlets")}
-SORT = {"cves": "priority", "stories": "rank"}
+          "stories": ("kind", "mine", "tags", "tech", "tech_class", "weakness", "actors", "malware", "sectors", "regions", "groups", "outlets"),
+          "events": ("type", "stage", "fix", "mine", "about", "tags", "tech", "tech_class", "weakness", "actors", "malware", "sectors", "regions", "groups", "outlets")}
+SORT = {"cves": "priority", "stories": "rank", "events": "rank"}
 SHOW = {"cves": ("id", "title", "url", "threat", "priority", "momentum", "stage", "mine", "why_text", "epss_pct", "cvss", "kev_due", "last_evidence", "published_ts", "tech", "tech_class", "weakness", "attack", "actors", "malware", "sectors"),
-        "stories": ("title", "url", "source", "heat", "threat", "last", "kind", "tags", "tech", "tech_class", "actors", "malware", "sectors", "regions", "groups", "outlets", "cves", "mine", "early", "outlet_count", "articles")}
+        "stories": ("title", "url", "source", "heat", "threat", "last", "kind", "tags", "tech", "tech_class", "actors", "malware", "sectors", "regions", "groups", "outlets", "cves", "mine", "early", "outlet_count", "articles"),
+        "events": ("id", "type", "title", "url", "source", "stage", "fix", "kev", "timeline", "changed_at", "changed_step", "about", "heat", "threat", "first", "last", "tags", "tech", "tech_class", "actors", "malware", "sectors", "regions", "groups", "outlets", "cves", "mine", "outlet_count", "articles")}
 OPS = {"min", "max", "days", "all", "none"}
 
 

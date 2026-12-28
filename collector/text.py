@@ -2,6 +2,7 @@
 import html
 import json
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -17,6 +18,41 @@ def clean(s, limit=300):
     s = html.unescape(_TAG.sub(" ", html.unescape(s or "")))
     s = re.sub(r"\s+", " ", _BAD.sub(" ", _TAG.sub(" ", s))).strip()
     return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
+
+
+# What sites add below an article: headlines of other articles, share links, footers. Everything from the first of these on is dropped.
+_TAIL = re.compile(r"\b(?:Related (?:Posts?|Articles?|Stories|Reading|Content|News)\s*:|You (?:may|might) also (?:like|be interested)|Recommended (?:Reading|Articles?)\s*:|Also Read\s*:|Found this article interesting|Follow us on\b"
+                   r"|The post .{5,300}? appeared first on\b|\(c\) SANS Internet Storm Center)", re.I | re.S)
+_LINK = re.compile(r"https?://\S+")
+
+
+def main_part(s):
+    """Feed text without the filler below it. The start is kept whatever it says."""
+    m = _TAIL.search(s, 40)
+    return s[: m.start()] if m else s
+
+
+def scrub(articles):
+    """Remove what a source repeats in article after article, and the headlines of its other articles."""
+    by = {}
+    for a in articles:
+        by.setdefault(a["source"], []).append(a)
+    for rows in by.values():
+        titles = {a["title"] for a in rows if len(a["title"]) > 30}
+        seen = Counter()
+        for a in rows:
+            own = a["title"]
+            for t in titles:
+                if t != own and t in a["body"] and t not in own:
+                    a["body"] = a["body"].replace(t, " ")
+            w = a["body"].split()
+            seen.update({" ".join(w[i:i + 5]) for i in range(len(w) - 4)})
+        stock = {p for p, n in seen.items() if len(rows) >= 6 and n >= max(4, 0.4 * len(rows))}
+        for a in rows if stock else ():
+            w = a["body"].split()
+            drop = {j for i in range(len(w) - 4) if " ".join(w[i:i + 5]) in stock for j in range(i, i + 5)}
+            a["body"] = " ".join(x for j, x in enumerate(w) if j not in drop)
+    return articles
 
 
 def safe_url(u):
@@ -143,8 +179,10 @@ def parse_feed(body):
             elif n not in f:
                 f[n] = t
         title = clean(f.get("title") or f.get("description") or f.get("content") or "", 220)
-        raw = " ".join(f.get(k) or "" for k in ("title", "guid", "description", "summary", "content", "encoded"))
+        full = [main_part(clean(f.get(k), 200_000)) for k in ("description", "summary", "content", "encoded")]
+        full = [t for i, t in enumerate(full) if t and not any(t[:150] in o for j, o in enumerate(full) if j != i and (len(o), j) > (len(t), i))]  # often the same text twice
+        raw = " ".join([title, f.get("guid") or "", *full])
         ts = next((t for t in (to_ts(f.get(k)) for k in ("pubdate", "published", "date", "updated")) if t), None)
         items.append({"title": title, "url": safe_url(link), "ts": ts, "cves": cves_in(raw + " " + link),
-                      "body": clean(raw, 6000), "extra": {k: v for k, v in f.items() if k in ("hypescore", "rank")}, "labels": label_list(labels)})
+                      "body": clean(" ".join([title, *full]), 6000), "extra": {k: v for k, v in f.items() if k in ("hypescore", "rank")}, "labels": label_list(labels)})
     return items

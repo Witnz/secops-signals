@@ -346,7 +346,7 @@ class Config(unittest.TestCase):
         self.assertTrue(all(x["url"].startswith("https://") for x in s))
         for x in s:
             self.assertIn(x.get("type", "feed"), ("feed", "json"))
-        self.assertTrue({x["group"] for x in s} <= set(stories.LEAD) | {"advisory", "upcoming"})
+        self.assertTrue({x["group"] for x in s} <= set(stories.GROUPS) | {"advisory", "upcoming"})
 
 
 if __name__ == "__main__":

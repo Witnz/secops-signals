@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import enrich, score, stories, streams, text
+from . import enrich, events as eventlog, score, stories, streams, text
 from .net import Fetcher
 
 ROOT = Path(__file__).parent.parent
@@ -124,7 +124,11 @@ def load_articles(raw, feeds, cache, now):
                 store[it["url"]] = {"title": it["title"], "url": it["url"], "ts": ts, "cves": it["cves"], "body": it["body"][:2500], "labels": it["labels"],
                                     "source": x["name"], "group": x["group"], "weight": x["weight"]}
     store = {u: a for u, a in store.items() if now - a["ts"] <= NEWS_DAYS * DAY}
+    listing = {x["name"] for x in feeds if x.get("listing")}
+    for a in store.values():
+        a["listing"] = a["source"] in listing
     store_f.write_text(json.dumps(store), encoding="utf-8")
+    text.scrub(store.values())
     undated_f.write_text(json.dumps(undated), encoding="utf-8")
     return enrich.tag_names([stories.annotate(dict(a)) for a in store.values()], enrich.load_names(raw)), advisories, upcoming
 
@@ -323,18 +327,24 @@ def build(raw, f, feeds, state, cache, now):
     out.sort(key=lambda r: (-r["threat"], -r["momentum"], r["id"]))
 
     threat = {r["id"]: r["threat"] for r in out}
-    st = [stories.publishable(s, now, threat) for s in stories.cluster(articles) + stories.digests(articles)]
-    st = sorted((s for s in st if s["heat"] > 0), key=lambda s: (-s["heat"], s["id"]))[:600]
     facts = {r["id"]: r for r in out}
+    groups = stories.cluster(articles)
+    st = [stories.publishable(s, now, threat) for s in groups + stories.digests(articles)]
+    happened = {id(g): e for g, e in eventlog.build(groups, state.setdefault("events", {}), facts, now)}
+    for g, s in zip(groups, st):
+        s["event"] = happened[id(g)]["id"] if id(g) in happened else None
     for s in st:  # a story is also about the products of the CVEs it names
         for q in ("tech", "tech_class"):
             s[q] = list(dict.fromkeys(s[q] + [t for c in s["cves"][:3] if c in facts for t in facts[c][q]]))[:6]
         s["weakness"] = sorted({t for c in s["cves"][:3] if c in facts for t in facts[c]["weakness"]})
         s["threat"] = max((threat.get(c, 0) for c in s["cves"]), default=0)
+    ev = [eventlog.publishable(g, happened[id(g)], s) for g, s in zip(groups, st) if id(g) in happened]
+    ev.sort(key=lambda e: (-e["heat"], e["id"]))
+    st = sorted((s for s in st if s["heat"] > 0), key=lambda s: (-s["heat"], s["id"]))[:600]
     up = [{"title": u["title"], "url": u["url"], "ts": u["ts"], "body": text.clean(u["body"], 260)} for u in upcoming]
     fresh = sorted(recent.values(), key=lambda r: -(r["published"] or 0))
     extra = {"supply_chain.json": chain, "ransomware.json": streams.ransomware(raw, cache, now), "internet.json": streams.internet(raw, state, now),
-             "providers.json": streams.providers(raw), "eol.json": streams.eol(raw, now)}
+             "events.json": ev, "providers.json": streams.providers(raw), "eol.json": streams.eol(raw, now)}
     return out, st, up, fresh, len(articles), extra
 
 
