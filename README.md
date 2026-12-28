@@ -12,7 +12,7 @@ is plain JSON on the `data` branch.
 - **Advance notice:** Zero Day Initiative's upcoming list
 - **Fix status:** Debian's security tracker, per release
 - **Supply chain:** GitHub advisories and malicious packages
-- **Surroundings:** ransomware totals (never victims' names), SANS infocon and scanned ports, provider status pages, end-of-life dates
+- **Surroundings:** ransomware totals (without the victims that gangs list), SANS infocon and scanned ports, provider status pages, end-of-life dates
 
 Streams other than the core two (CISA KEV and PoC Index) are optional: a broken one is skipped and reported.
 
@@ -43,7 +43,7 @@ campaign, supply chain attack, or a vulnerability that at least two sources repo
 | Field | Meaning |
 | --- | --- |
 | `id`, `aliases` | stays the same for as long as the event is remembered (90 days after its last article); when two events turn out to be one, the older ID stays and the other becomes an alias |
-| `stage` | vulnerabilities: disclosed, exploit public, exploited. Others: reported, denied, confirmed, arrests, resolved. The furthest stage reached |
+| `stage` | vulnerabilities: disclosed, exploit public, exploited. Others: reported, denied, confirmed, arrests, resolved. The furthest stage reached; it goes back only if the article behind it turns out to belong to another event |
 | `fix` | "available", "none yet", or empty if nobody has said |
 | `timeline` | each step with its date, who said so and a link. Facts from the CVE data come before headline wording |
 | `changed` | the latest new step and when it was first seen here |

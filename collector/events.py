@@ -95,13 +95,13 @@ VULNISH = _i(r"\bCVE-\d|\bflaws?\b|vulnerabilit|zero.?day|\bRCE\b")
 def add(steps, step, ts, source, url, now, cve=None):
     old = steps.get(step)
     if old is None or ts < old["ts"]:
-        steps[step] = {"step": step, "ts": int(ts), "source": source, "url": url, "seen": old["seen"] if old else int(now), **({"cve": cve} if cve else {})}
+        steps[step] = {"step": step, "ts": int(ts), "source": source, "url": url, "seen": old["seen"] if old else int(ts if now is None else now), **({"cve": cve} if cve else {})}
 
 
 def gather(steps, kind, articles, cves, facts, now):
-    """Facts from the CVE data first; then what headlines say."""
+    """Facts from the CVE data first; then what headlines say. now: when we learned it; None on a first run, which has no news."""
     vuln = kind == "vulnerability"
-    if vuln:
+    if cves:
         for c in cves:
             for e in (facts.get(c) or {}).get("events", []):
                 if e["kind"] in FACTS and e["ts"]:
@@ -109,7 +109,7 @@ def gather(steps, kind, articles, cves, facts, now):
                     add(steps, step, e["ts"], who, "https://vulnerability.circl.lu/vuln/" + c, now, c)
             if "in CISA KEV" in steps and "exploited" not in steps:
                 add(steps, "exploited", steps["in CISA KEV"]["ts"], "CISA KEV", steps["in CISA KEV"]["url"], now, c)
-    told = [(a, said(a["title"], vuln)) for a in articles]
+    told = [(a, (said(a["title"], True) if vuln or cves else []) + ([] if vuln else said(a["title"], False))) for a in articles]
     not_yet = max((a["ts"] for a, new in told if "no fix yet" in new), default=0)
     if "fix available" in steps and steps["fix available"]["ts"] <= not_yet:  # someone was too early: a later headline says there is none
         del steps["fix available"]
@@ -121,7 +121,7 @@ def gather(steps, kind, articles, cves, facts, now):
     if articles:
         a = min(articles, key=lambda a: a["ts"])
         first = VULN_ORDER[0] if vuln else INCIDENT_ORDER[0]
-        if first not in steps and not any(t["ts"] <= a["ts"] for t in steps.values()):
+        if first not in steps and not any(t["ts"] <= a["ts"] and t["step"] in (VULN_ORDER if vuln else INCIDENT_ORDER) for t in steps.values()):
             add(steps, first, a["ts"], a["source"], a["url"], now)
     return steps
 
@@ -131,8 +131,8 @@ def stage(kind, steps):
     return max((s for s in steps if s in order), key=order.index, default=order[0])
 
 
-def fix(kind, steps):
-    return None if kind != "vulnerability" else "available" if "fix available" in steps else "none yet" if "no fix yet" in steps else None
+def fix(steps):
+    return "available" if "fix available" in steps else "none yet" if "no fix yet" in steps else None
 
 
 def worth_it(kind, s, steps, about):
@@ -165,36 +165,41 @@ def _match(groups, known):
     return {i: sorted(ids, key=lambda e: (known[e]["first"], e)) for i, ids in mine.items()}
 
 
-def build(groups, known, facts, now, prefix="ev-"):
+def build(groups, known, facts, now):
     """groups from match.cluster; known: the events of earlier runs, updated in place. Returns [(group, event)]."""
     for eid in [k for k, e in known.items() if now - e["last"] > KEEP_DAYS * DAY]:
         del known[eid]
+    learned = now if known else None
+    subjects = [subject(g) for g in groups]
     here = {a["url"] for g in groups for a in g["articles"]}
     taken, out = _match(groups, known), []
     by_cve = {}
     for eid, e in sorted(known.items(), key=lambda kv: (kv[1]["first"], kv[0])):
-        if e["type"] == "vulnerability":
-            for c in e["cves"]:
-                by_cve.setdefault(c, eid)
+        for c in e["cves"]:
+            by_cve.setdefault(c, eid)
+    retired = {x for e in known.values() for x in e["aliases"]}  # an ID is never given out twice
     used = {e for ids in taken.values() for e in ids}
     for i, g in enumerate(groups):
-        cves, ids = subject(g), taken.get(i, [])
+        cves, ids = subjects[i], taken.get(i, [])
         kind = type_of(g, cves)
-        if not ids and kind == "vulnerability":  # its first articles have aged out, but it is the same CVE
+        if not ids and kind:  # its first articles have aged out, but it is the same CVE
             old = next((by_cve[c] for c in cves if c in by_cve and by_cve[c] not in used), None)
             if old:
                 ids = [old]
                 used.add(old)
         prior = [known[e] for e in ids]
-        kind = kind or (prior[0]["type"] if prior else None)
+        if prior and (kind is None or len(prior[0]["urls"]) >= 3):  # settled: a few odd headlines do not turn a flaw into a breach
+            kind = prior[0]["type"]
+        elsewhere = {c for j, cs in enumerate(subjects) if j != i for c in cs}
+        cves = [*cves, *dict.fromkeys(c for e in prior for c in e["cves"] if c not in cves and c not in elsewhere)][:8]
         urls = {a["url"] for a in g["articles"]}
         steps = {}
         for e in prior:
             for t in e["steps"].values():  # a step belongs to its article (or CVE); if that has moved to another group, the step goes too
-                if (t["url"] in urls or t["url"] not in here) and (not t.get("cve") or t["cve"] in cves) and (e["type"] == "vulnerability") == (kind == "vulnerability"):
+                if (t["url"] in urls or t["url"] not in here) and (not t.get("cve") or t["cve"] in cves or t["cve"] not in elsewhere):
                     if t["step"] not in steps or t["ts"] < steps[t["step"]]["ts"]:
                         steps[t["step"]] = {**t, "seen": min(t["seen"], steps.get(t["step"], t)["seen"])}
-        gather(steps, kind, g["articles"], cves, facts, now)
+        gather(steps, kind, g["articles"], cves, facts, learned)
         about = g.get("show", [])
         if not prior and not worth_it(kind, g, steps, about):
             continue
@@ -202,12 +207,13 @@ def build(groups, known, facts, now, prefix="ev-"):
             eid = ids[0]
         else:
             first, n = min(g["articles"], key=lambda a: (a["ts"], a["url"]))["url"], 0
-            while (eid := prefix + _h(first + (str(n) if n else ""))) in known:
+            while (eid := "ev-" + _h(first + (str(n) if n else ""))) in known or eid in retired:
                 n += 1
         aliases = sorted({x for e in prior for x in e["aliases"]} | set(ids[1:]))
         old_urls = {u for e in prior for u in e["urls"]} - {_h(u) for u in here}
         for x in ids[1:]:
             del known[x]
+            retired.add(x)
         known[eid] = {"type": kind, "first": min([g["first"]] + [e["first"] for e in prior]), "last": max([g["last"]] + [e["last"] for e in prior]), "cves": cves, "steps": steps,
                       "aliases": aliases, "urls": sorted(old_urls | {_h(u) for u in urls})}
         out.append((g, {"id": eid, **known[eid]}))
@@ -218,7 +224,7 @@ def extend(e, articles, now):
     """Add articles to a published event: a reader's own feeds, joined on the reader's machine."""
     steps = {s["step"]: s for s in e["timeline"]}
     gather(steps, e["type"], articles, [], {}, now)
-    e.update(timeline=in_order(steps), stage=stage(e["type"], steps), fix=fix(e["type"], steps), last=max([e["last"]] + [a["ts"] for a in articles]))
+    e.update(timeline=in_order(steps), stage=stage(e["type"], steps), fix=fix(steps), last=max([e["last"]] + [a["ts"] for a in articles]))
 
 
 def in_order(steps):
@@ -232,5 +238,5 @@ def publishable(g, e, story):
     news = [s for s in steps if s["step"] not in ("disclosed", "reported")]
     last = max(news, key=lambda s: (s["seen"], s["ts"]), default=None)
     return {**{k: v for k, v in story.items() if k not in ("id", "kind", "cves", "early", "iocs", "vuln", "names", "event")}, "id": e["id"], "title": lead["title"], "url": lead["url"], "source": lead["source"], "aliases": e["aliases"], "type": e["type"], "cves": e["cves"],
-            "about": g.get("show", [])[:4], "stage": stage(e["type"], e["steps"]), "fix": fix(e["type"], e["steps"]), "kev": "in CISA KEV" in e["steps"], "first": e["first"], "last": e["last"], "timeline": steps,
+            "about": g.get("show", [])[:4], "stage": stage(e["type"], e["steps"]), "fix": fix(e["steps"]), "kev": "in CISA KEV" in e["steps"], "first": e["first"], "last": e["last"], "timeline": steps,
             "changed": {"step": last["step"], "at": last["seen"]} if last else None}

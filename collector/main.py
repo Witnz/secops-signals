@@ -123,7 +123,8 @@ def load_articles(raw, feeds, cache, now):
             if now - ts <= NEWS_DAYS * DAY:
                 store[it["url"]] = {"title": it["title"], "url": it["url"], "ts": ts, "cves": it["cves"], "body": it["body"][:2500], "labels": it["labels"],
                                     "source": x["name"], "group": x["group"], "weight": x["weight"]}
-    store = {u: a for u, a in store.items() if now - a["ts"] <= NEWS_DAYS * DAY}
+    names = {x["name"] for x in feeds}  # a feed taken off the list goes at once
+    store = {u: a for u, a in store.items() if now - a["ts"] <= NEWS_DAYS * DAY and a["source"] in names}
     listing = {x["name"] for x in feeds if x.get("listing")}
     for a in store.values():
         a["listing"] = a["source"] in listing

@@ -26,7 +26,6 @@ def merge(data, feeds, cache, now):
 
     articles, _, _ = collector.load_articles(raw, feeds, cache, now)
     product = {x["name"]: x.get("product") for x in feeds}
-    articles = [a for a in articles if a["source"] in product]  # a feed taken off the list goes at once
     for a in articles:
         a["listing"] = True  # too few articles to tell names from ordinary words: among themselves only a shared CVE joins them
         p = product[a["source"]]

@@ -102,7 +102,31 @@ class Events(unittest.TestCase):
         [(_, b)] = self.run_(BREACH, known, NOW + 1800)
         self.assertEqual(a["id"], b["id"])
         self.assertEqual((b["type"], events.stage(b["type"], b["steps"])), ("breach", "confirmed"))
-        self.assertEqual((b["steps"]["reported"]["seen"], b["steps"]["confirmed"]["seen"]), (NOW, NOW + 1800))
+        self.assertEqual(b["steps"]["confirmed"]["seen"], NOW + 1800)
+        self.assertEqual(b["steps"]["reported"]["seen"], BREACH[0]["ts"])  # nothing is new on the very first run
+
+    def test_cve_facts_count_for_any_type(self):
+        c = "CVE-2026-6003"
+        facts = {c: {"events": [{"kind": "kev", "ts": NOW - DAY}]}}
+        rows = [art("Backdoor hidden in Quuxcron package shipped with Debian", s, [c], body="Quuxcron was changed upstream.") for s in ("A", "B")]
+        [(_, e)] = self.run_(rows, {}, facts=facts)
+        self.assertEqual((e["type"], e["cves"], "exploited" in e["steps"], "in CISA KEV" in e["steps"]), ("supply chain", [c], True, True))
+
+    def test_new_wording_does_not_change_a_settled_event(self):
+        known, c = {}, "CVE-2026-6004"
+        rows = [art(f"Acme Gate flaw {c} exploited in the wild, says {s}", s, [c], days=5) for s in ("A", "B", "C")]
+        [(_, a)] = self.run_(rows, known)
+        more = [art(f"Acme Gate malware botnet spreads {i}", f"M{i}", [c], days=1) for i in range(5)]
+        [(_, b)] = self.run_([*rows, *more], known)
+        self.assertEqual((b["id"], b["type"], events.stage(b["type"], b["steps"])), (a["id"], "vulnerability", "exploited"))
+
+    def test_an_id_is_never_given_out_twice(self):
+        known = {}
+        [(_, a)] = self.run_(BREACH[:1], known)
+        known["ev-x"] = {**known.pop(a["id"]), "aliases": [a["id"]], "urls": []}
+        got = [e["id"] for _, e in self.run_(BREACH[:1], known)]
+        self.assertEqual(len(got), 1)
+        self.assertNotIn(a["id"], got)
 
     def test_opinion_and_routine_news_are_not_events(self):
         self.assertEqual(self.run_([], {}), [])
@@ -134,13 +158,13 @@ class Events(unittest.TestCase):
         self.assertEqual((a["steps"]["in CISA KEV"]["source"], a["steps"]["disclosed"]["ts"]), ("CISA KEV", NOW - 9 * DAY))
         later = art(f"Acme releases patch for {c}", "B", [c], days=-20)
         [(_, b)] = self.run_([later], known, NOW + 21 * DAY)
-        self.assertEqual((b["id"], events.stage(b["type"], b["steps"]), events.fix(b["type"], b["steps"])), (a["id"], "exploited", "available"))
+        self.assertEqual((b["id"], events.stage(b["type"], b["steps"]), events.fix(b["steps"])), (a["id"], "exploited", "available"))
 
     def test_later_no_fix_beats_an_early_fix_claim(self):
         c = "CVE-2026-6002"
         rows = [art(f"Acme Gate {c} patched", "A", [c], days=3), art(f"Acme Gate {c} attacks go on, no fix yet", "B", [c], days=1)]
         [(_, e)] = self.run_(rows, {})
-        self.assertEqual(events.fix(e["type"], e["steps"]), "none yet")
+        self.assertEqual(events.fix(e["steps"]), "none yet")
 
     def test_forgotten_after_a_while(self):
         known = {}

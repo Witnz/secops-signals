@@ -83,8 +83,10 @@ class Matcher:
                 days[w].add(int(a["ts"] // 86400))
                 seen_by[w].add(src)
         # What a source writes in headline after headline ("Risolte vulnerabilità in", "security update") says nothing about the event.
-        stock_t = {src: {w for w, n in c.items() if size[src] >= 5 and n >= max(3, p["stock"] * size[src])} for src, c in t_df.items()}
-        stock_b = {src: {w for w, n in c.items() if size[src] >= 5 and n >= max(3, p["stock"] * size[src])} for src, c in b_df.items()}
+        # The same goes for a company's own name on its own blog.
+        own = {a["source"]: {key(w) for w in words(a["source"])} for a in articles if a["group"] == "research"}
+        stock_t = {src: own.get(src, set()) | {w for w, n in c.items() if size[src] >= 5 and n >= max(3, p["stock"] * size[src])} for src, c in t_df.items()}
+        stock_b = {src: own.get(src, set()) | {w for w, n in c.items() if size[src] >= 5 and n >= max(3, p["stock"] * size[src])} for src, c in b_df.items()}
         regions = {key(w) for r in enrich.T["regions"] for w in words(r)}
         # Microsoft is in the news every day and a country says little; a product that is only in this week's headlines says a lot.
         self.broad = {w for w in days if len(days[w]) >= p["broad_days"]} | regions
